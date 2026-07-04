@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "protocol": 15,
+  "schema_version": 1,
+  "schemas": {
+    "request": {
+      "$defs": {
+        "PingParams": { "type": "object" },
+        "PaneSendTextParams": {
+          "properties": {
+            "pane_id": { "type": "string" },
+            "text": { "type": "string" },
+            "lines": { "format": "uint32", "minimum": 0, "type": ["integer", "null"] }
+          },
+          "required": ["pane_id", "text"],
+          "type": "object"
+        }
+      },
+      "oneOf": [
+        { "properties": { "method": { "const": "ping" }, "params": { "$ref": "#/schemas/request/$defs/PingParams" } }, "required": ["method", "params"], "type": "object" },
+        { "properties": { "method": { "const": "pane.send_text" }, "params": { "$ref": "#/schemas/request/$defs/PaneSendTextParams" } }, "required": ["method", "params"], "type": "object" }
+      ],
+      "type": "object"
+    },
+    "success_response": {
+      "$defs": {
+        "AgentStatus": { "enum": ["idle", "working", "blocked", "done", "unknown"], "type": "string" },
+        "PaneInfo": {
+          "properties": {
+            "pane_id": { "type": "string" },
+            "workspace_id": { "type": "string" },
+            "agent_status": { "$ref": "#/schemas/success_response/$defs/AgentStatus" },
+            "focused": { "type": "boolean" },
+            "title": { "type": ["string", "null"] },
+            "state_labels": { "additionalProperties": { "type": "string" }, "type": "object" }
+          },
+          "required": ["pane_id", "workspace_id", "focused", "agent_status"],
+          "type": "object"
+        },
+        "ResponseResult": {
+          "oneOf": [
+            { "properties": { "type": { "const": "pong" }, "version": { "type": "string" }, "protocol": { "type": "integer" } }, "required": ["type", "version", "protocol"], "type": "object" },
+            { "properties": { "type": { "const": "pane_info" }, "pane": { "$ref": "#/schemas/success_response/$defs/PaneInfo" } }, "required": ["type", "pane"], "type": "object" },
+            { "properties": { "type": { "const": "ok" } }, "required": ["type"], "type": "object" }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "event": {
+      "$defs": {
+        "EventKind": { "enum": ["pane_focused", "pane_closed"], "type": "string" },
+        "EventData": {
+          "oneOf": [
+            { "properties": { "type": { "const": "pane_focused" }, "pane_id": { "type": "string" } }, "required": ["type", "pane_id"], "type": "object" },
+            { "properties": { "type": { "const": "pane_closed" }, "pane_id": { "type": "string" } }, "required": ["type", "pane_id"], "type": "object" }
+          ]
+        }
+      },
+      "type": "object"
+    },
+    "subscription_event": { "$defs": {}, "type": "object" },
+    "error_response": { "$defs": {}, "type": "object" }
+  }
+}
