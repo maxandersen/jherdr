@@ -8,7 +8,12 @@ import dk.xam.jherdr.api.results.ResponseResult;
 import dk.xam.jherdr.protocol.*;
 import java.nio.file.Path;
 
-/** Entry point: locate socket, connect, ping, verify protocol. */
+/**
+ * Entry point: locate socket, connect, ping, verify protocol.
+ *
+ * <p>Thread-safe: a {@code Herdr} (and its {@link #connection()}) is safe to share across
+ * threads — every call is id-correlated over the one connection.
+ */
 public final class Herdr implements AutoCloseable {
     private final Path socketPath;
     private final HerdrConnection connection;
@@ -47,11 +52,15 @@ public final class Herdr implements AutoCloseable {
     public Path socketPath() { return socketPath; }
     public String serverVersion() { return server.version(); }
     public long serverProtocol() { return server.protocol(); }
+    /**
+     * Sends a raw method call. {@code params} must already be a {@link JsonNode};
+     * to build one from a typed params object use {@code api().raw(...)}.
+     */
     public JsonNode raw(String method, JsonNode params) { return connection.call(method, params); }
 
     // public Events events() { return new Events(this); }                    // Task 14
-    // public WorkspaceRef workspace(String label) { return new WorkspaceRef(this, label); } // Task 13
-    // public PaneRef currentPane() { return PaneRef.current(this); }          // Task 13
+    public WorkspaceRef workspace(String label) { return new WorkspaceRef(this, label); }
+    public PaneRef currentPane() { return PaneRef.current(this); }
 
     @Override public void close() { connection.close(); }
 }
