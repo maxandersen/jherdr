@@ -43,6 +43,12 @@ public final class HerdrConnection implements AutoCloseable {
     /**
      * Sends a request whose connection stays subscribed after the ack: subsequent lines
      * carrying this id are delivered to the returned queue. Caller owns polling it.
+     *
+     * <p>Ownership contract: the returned queue is unbounded and the caller must keep
+     * draining it, or events accumulate for the life of the connection. There is no
+     * per-subscription unsubscribe at this layer — the sink lives until the connection
+     * is closed. The ack is an ordinary RESULT/ERROR envelope; pushed events may already
+     * be queuing concurrently by the time this method returns.
      */
     public BlockingQueue<JsonNode> subscribe(String method, JsonNode params, Duration ackTimeout) {
         var queue = new LinkedBlockingQueue<JsonNode>();
@@ -69,6 +75,12 @@ public final class HerdrConnection implements AutoCloseable {
         if (closed) throw new HerdrTransportException("connection closed");
         var future = new CompletableFuture<Envelope.Incoming>();
         pending.put(id, future);
+        // Re-check after publishing the future: close() may have drained pending
+        // between the early check and the put, which would strand this future.
+        if (closed) {
+            pending.remove(id);
+            throw new HerdrTransportException("connection closed");
+        }
         try {
             transport.writeLine(Envelope.encodeRequest(id, method, params));
             return future.get(timeout.toMillis(), TimeUnit.MILLISECONDS);
@@ -123,5 +135,8 @@ public final class HerdrConnection implements AutoCloseable {
             transport.close();
         } catch (IOException ignored) {
         }
+        // Deterministically fail in-flight calls rather than relying on the reader
+        // loop noticing EOF (which the OS may delay or never deliver).
+        failAll(new HerdrTransportException("connection closed"));
     }
 }

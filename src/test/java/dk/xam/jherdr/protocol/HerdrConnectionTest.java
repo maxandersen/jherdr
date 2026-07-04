@@ -69,6 +69,21 @@ class HerdrConnectionTest {
     }
 
     @Test
+    void closeWhileCallInFlightFailsPromptly() throws Exception {
+        try (var server = FakeHerdrServer.start()) {
+            server.onMethod("hang", (id, params, client) -> { /* never reply */ });
+            var conn = HerdrConnection.open(server.socketPath()); // 30s default timeout — a timeout cannot mask the result
+            var f = java.util.concurrent.CompletableFuture.supplyAsync(() -> conn.call("hang", null));
+            Thread.sleep(100);
+            conn.close();
+            // must complete well under the call timeout, and with a transport failure, not a timeout
+            var e = assertThrows(java.util.concurrent.ExecutionException.class,
+                    () -> f.get(2, java.util.concurrent.TimeUnit.SECONDS));
+            assertInstanceOf(HerdrTransportException.class, e.getCause());
+        }
+    }
+
+    @Test
     void subscriptionDeliversPushedEvents() throws Exception {
         try (var server = FakeHerdrServer.start()) {
             server.onMethod("events.subscribe", (id, params, client) -> {

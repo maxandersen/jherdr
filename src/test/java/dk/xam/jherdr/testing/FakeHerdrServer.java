@@ -51,6 +51,8 @@ public final class FakeHerdrServer implements AutoCloseable {
     }
 
     public Path socketPath() { return socketPath; }
+
+    /** Snapshot of all requests seen so far; ordering is best-effort aggregate across clients. */
     public List<JsonNode> receivedRequests() { return List.copyOf(received); }
     public FakeHerdrServer onMethod(String method, Handler handler) {
         handlers.put(method, handler);
@@ -108,6 +110,7 @@ public final class FakeHerdrServer implements AutoCloseable {
         }
     }
 
+    /** Stops accepting, severs all accepted client connections, and removes the temp socket dir. */
     @Override
     public void close() throws IOException {
         closed = true;
@@ -116,5 +119,6 @@ public final class FakeHerdrServer implements AutoCloseable {
             try { ch.close(); } catch (IOException ignored) { }
         }
         Files.deleteIfExists(socketPath);
+        Files.deleteIfExists(socketPath.getParent());
     }
 }
