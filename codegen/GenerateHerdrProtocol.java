@@ -33,6 +33,10 @@ public class GenerateHerdrProtocol {
     JsonNode schema;
     Path outDir;
     Properties methodResults = new Properties();
+    // $defs we could not model (no enum/const-union/object shape), per section, and every
+    // simple name any generated $ref resolved to — cross-checked after generation.
+    final Map<String, String> skippedDefs = new LinkedHashMap<>(); // name → section
+    final Set<String> referencedDefs = new LinkedHashSet<>();
 
     public static void main(String[] args) throws Exception {
         if (args.length < 3) throw new IllegalArgumentException(
@@ -51,6 +55,20 @@ public class GenerateHerdrProtocol {
                 + "    private HerdrProtocol() {}\n}\n");
         for (var e : SECTIONS.entrySet()) emitSection(e.getKey(), e.getValue());
         emitApi();
+        checkSkipped();
+    }
+
+    /** Fail if generated code references a def we skipped; otherwise just warn about skips. */
+    void checkSkipped() {
+        List<String> broken = new ArrayList<>();
+        for (var e : skippedDefs.entrySet())
+            if (referencedDefs.contains(e.getKey()))
+                broken.add(e.getKey() + " (skipped in schemas." + e.getValue() + ".$defs)");
+        if (!broken.isEmpty())
+            throw new IllegalStateException(
+                    "generated code $ref-erences defs the generator skipped as unmodelable: " + broken);
+        if (!skippedDefs.isEmpty())
+            System.err.println("// skipped: " + skippedDefs.keySet());
     }
 
     // ---- per-section defs ----
@@ -67,7 +85,7 @@ public class GenerateHerdrProtocol {
             else if (disc != null) emit(pkg, name, genSealed(pkg, name, def, section, disc));
             else if ("object".equals(def.path("type").asText()) || def.has("properties"))
                 emit(pkg, name, genRecordFile(pkg, name, def, section));
-            // anything else (aliases, bare anyOf unions we can't model) is reached as JsonNode via javaType()
+            else skippedDefs.put(name, section); // aliases, bare anyOf unions — checked post-generation
         }
     }
 
@@ -119,7 +137,11 @@ public class GenerateHerdrProtocol {
                 .append(commonImports(pkg))
                 .append("import com.fasterxml.jackson.annotation.JsonSubTypes;\n")
                 .append("import com.fasterxml.jackson.annotation.JsonTypeInfo;\n\n")
-                .append("@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.EXISTING_PROPERTY,\n")
+                // As.PROPERTY (not EXISTING_PROPERTY): the discriminator is stripped from variant
+                // record components, so Jackson must write it itself on serialization. visible = true
+                // is still required so the Unknown fallback's discriminator component is populated
+                // on deserialization (empirically: without it, Unknown's discriminator is null).
+                .append("@JsonTypeInfo(use = JsonTypeInfo.Id.NAME, include = JsonTypeInfo.As.PROPERTY,\n")
                 .append("        property = \"").append(disc).append("\", visible = true, defaultImpl = ").append(name).append(".Unknown.class)\n")
                 .append("@JsonSubTypes({\n");
         for (var v : variants)
@@ -209,9 +231,13 @@ public class GenerateHerdrProtocol {
         return switch (t) { case "long" -> "Long"; case "double" -> "Double"; case "boolean" -> "Boolean"; default -> t; };
     }
 
-    static String refName(JsonNode ref) {
+    String refName(JsonNode ref) {
+        if (ref == null || !ref.isTextual() || ref.asText().isEmpty())
+            throw new IllegalStateException("missing or non-textual $ref: " + ref);
         String s = ref.asText();
-        return s.substring(s.lastIndexOf('/') + 1);
+        String name = s.substring(s.lastIndexOf('/') + 1);
+        referencedDefs.add(name);
+        return name;
     }
 
     // ---- HerdrApi ----

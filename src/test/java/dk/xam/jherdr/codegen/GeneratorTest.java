@@ -48,6 +48,9 @@ class GeneratorTest {
         String src = read("results/ResponseResult.java");
         assertTrue(src.contains("public sealed interface ResponseResult"));
         assertTrue(src.contains("@JsonTypeInfo"));
+        assertTrue(src.contains("include = JsonTypeInfo.As.PROPERTY"),
+                "must be As.PROPERTY — EXISTING_PROPERTY drops the discriminator on serialize");
+        assertTrue(src.contains("visible = true"), "Unknown.type capture needs visible = true");
         assertTrue(src.contains("property = \"type\""));
         assertTrue(src.contains("defaultImpl = ResponseResult.Unknown.class"));
         assertTrue(src.contains("record PongResult("));
@@ -81,5 +84,49 @@ class GeneratorTest {
         Path bad = Files.writeString(out2.resolve("bad.properties"), "ping=no_such_result\n");
         assertThrows(IllegalStateException.class, () -> GenerateHerdrProtocol.main(
                 new String[]{"src/test/resources/fixture-schema.json", out2.toString(), bad.toString()}));
+    }
+
+    @Test void mappingUnknownMethodFailsGeneration() throws Exception {
+        Path out2 = Files.createTempDirectory("gen4");
+        Path bad = Files.writeString(out2.resolve("bad.properties"), "bogus.method=pong\n");
+        assertThrows(IllegalStateException.class, () -> GenerateHerdrProtocol.main(
+                new String[]{"src/test/resources/fixture-schema.json", out2.toString(), bad.toString()}));
+    }
+
+    @Test void unionDiscriminatedByEventProperty() throws Exception {
+        String src = read("subevents/SubscriptionEventData.java");
+        assertTrue(src.contains("property = \"event\""), "discriminator must be the shared const prop, not always \"type\"");
+        assertTrue(src.contains("include = JsonTypeInfo.As.PROPERTY"));
+        assertTrue(src.contains("record PaneOutputMatchedEvent("));
+        assertTrue(src.contains("name = \"pane.output_matched\""));
+        assertTrue(src.contains("record Unknown(@JsonProperty(\"event\") String event)"));
+    }
+
+    @Test void collidingVariantNamesGetDisambiguated() throws Exception {
+        // fixture Subscription has consts "pane.focused" and "pane_focused" — both pascal to PaneFocusedSub
+        String src = read("params/Subscription.java");
+        assertTrue(src.contains("record PaneFocusedSub("));
+        assertTrue(src.contains("record PaneFocusedSub_("));
+        assertTrue(src.contains("name = \"pane.focused\""));
+        assertTrue(src.contains("name = \"pane_focused\""));
+    }
+
+    @Test void referenceToSkippedDefFailsGeneration() throws Exception {
+        Path out2 = Files.createTempDirectory("gen5");
+        Path schema = Files.writeString(out2.resolve("s.json"), """
+                { "protocol": 1, "schema_version": 1, "schemas": {
+                    "request": { "$defs": {}, "oneOf": [], "type": "object" },
+                    "success_response": { "$defs": {
+                        "Weird": { "anyOf": [ { "type": "string" }, { "type": "integer" } ] },
+                        "Holder": { "properties": { "w": { "$ref": "#/schemas/success_response/$defs/Weird" } }, "type": "object" }
+                    }, "type": "object" },
+                    "event": { "$defs": {}, "type": "object" },
+                    "subscription_event": { "$defs": {}, "type": "object" } } }
+                """);
+        Path empty = Files.writeString(out2.resolve("empty.properties"), "");
+        var e = assertThrows(IllegalStateException.class, () -> GenerateHerdrProtocol.main(
+                new String[]{schema.toString(), out2.toString(), empty.toString()}));
+        assertTrue(e.getMessage().contains("Weird"), e.getMessage());
+        assertTrue(e.getMessage().contains("success_response"), e.getMessage());
     }
 }

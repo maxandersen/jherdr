@@ -6,6 +6,12 @@
     "request": {
       "$defs": {
         "PingParams": { "type": "object" },
+        "Subscription": {
+          "oneOf": [
+            { "properties": { "type": { "const": "pane.focused" } }, "required": ["type"], "type": "object" },
+            { "properties": { "type": { "const": "pane_focused" } }, "required": ["type"], "type": "object" }
+          ]
+        },
         "PaneSendTextParams": {
           "properties": {
             "pane_id": { "type": "string" },
@@ -59,7 +65,18 @@
       },
       "type": "object"
     },
-    "subscription_event": { "$defs": {}, "type": "object" },
+    "subscription_event": {
+      "$defs": {
+        "SubscriptionEventKind": { "enum": ["pane.output_matched", "pane.agent_status_changed"], "type": "string" },
+        "SubscriptionEventData": {
+          "oneOf": [
+            { "properties": { "event": { "const": "pane.output_matched" }, "pane_id": { "type": "string" } }, "required": ["event", "pane_id"], "type": "object" },
+            { "properties": { "event": { "const": "pane.agent_status_changed" }, "pane_id": { "type": "string" } }, "required": ["event", "pane_id"], "type": "object" }
+          ]
+        }
+      },
+      "type": "object"
+    },
     "error_response": { "$defs": {}, "type": "object" }
   }
 }
