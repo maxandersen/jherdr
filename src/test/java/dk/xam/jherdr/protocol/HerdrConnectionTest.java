@@ -67,4 +67,25 @@ class HerdrConnectionTest {
             assertInstanceOf(HerdrTransportException.class, e.getCause());
         }
     }
+
+    @Test
+    void subscriptionDeliversPushedEvents() throws Exception {
+        try (var server = FakeHerdrServer.start()) {
+            server.onMethod("events.subscribe", (id, params, client) -> {
+                client.sendLine("{\"id\":\"" + id + "\",\"result\":{\"type\":\"subscription_started\"}}");
+                client.sendLine("{\"id\":\"" + id + "\",\"event\":\"pane_focused\",\"data\":{\"type\":\"pane_focused\",\"pane_id\":\"p1\"}}");
+                client.sendLine("{\"id\":\"" + id + "\",\"event\":\"pane_closed\",\"data\":{\"type\":\"pane_closed\",\"pane_id\":\"p1\"}}");
+            });
+            try (var conn = HerdrConnection.open(server.socketPath())) {
+                var queue = conn.subscribe("events.subscribe",
+                        JherdrJson.MAPPER.readTree("{\"subscriptions\":[{\"type\":\"pane.focused\"}]}"),
+                        Duration.ofSeconds(2));
+                var first = queue.poll(2, java.util.concurrent.TimeUnit.SECONDS);
+                assertNotNull(first);
+                assertEquals("pane_focused", first.get("event").asText());
+                var second = queue.poll(2, java.util.concurrent.TimeUnit.SECONDS);
+                assertEquals("pane_closed", second.get("event").asText());
+            }
+        }
+    }
 }
