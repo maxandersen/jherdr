@@ -32,6 +32,13 @@ class EnvelopeTest {
     }
 
     @Test
+    void errorWithoutMessageGetsFallback() {
+        var in = Envelope.decode("{\"id\":\"req_3\",\"error\":{\"code\":\"not_found\"}}");
+        assertEquals(Envelope.Kind.ERROR, in.kind());
+        assertEquals("(no message)", in.errorMessage());
+    }
+
+    @Test
     void decodesPushedEvent() {
         var in = Envelope.decode("{\"id\":\"sub_1\",\"event\":\"pane_focused\",\"data\":{\"type\":\"pane_focused\"}}");
         assertEquals(Envelope.Kind.EVENT, in.kind());

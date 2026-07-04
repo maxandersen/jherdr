@@ -12,10 +12,19 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 public final class Envelope {
     public enum Kind { RESULT, ERROR, EVENT }
 
-    /** For EVENT, {@code event()} is the whole line (has "event" + "data" fields). */
+    /**
+     * For EVENT, {@code event()} is the whole line (has "event" + "data" fields).
+     * <p>Null-per-kind contract: for {@link Kind#RESULT} only {@code result} is set;
+     * for {@link Kind#ERROR} only {@code errorCode}/{@code errorMessage};
+     * for {@link Kind#EVENT} only {@code event}. All other accessors return null.
+     */
     public record Incoming(String id, Kind kind, JsonNode result,
                            String errorCode, String errorMessage, JsonNode event) {}
 
+    /**
+     * The caller must not retain or mutate {@code params} after this call;
+     * the node is placed into the request tree by reference.
+     */
     public static String encodeRequest(String id, String method, JsonNode params) {
         ObjectNode n = JherdrJson.MAPPER.createObjectNode();
         n.put("id", id).put("method", method);
@@ -35,7 +44,7 @@ public final class Envelope {
         if (n.has("error")) {
             JsonNode err = n.get("error");
             return new Incoming(id, Kind.ERROR, null,
-                    err.path("code").asText("unknown"), err.path("message").asText(""), null);
+                    err.path("code").asText("unknown"), err.path("message").asText("(no message)"), null);
         }
         if (n.has("result")) return new Incoming(id, Kind.RESULT, n.get("result"), null, null, null);
         if (n.has("event")) return new Incoming(id, Kind.EVENT, null, null, null, n);
