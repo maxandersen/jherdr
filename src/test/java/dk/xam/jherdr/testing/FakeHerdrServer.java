@@ -12,6 +12,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 
@@ -29,6 +30,9 @@ public final class FakeHerdrServer implements AutoCloseable {
     private final ServerSocketChannel server;
     private final Map<String, Handler> handlers = new ConcurrentHashMap<>();
     private final List<JsonNode> received = new CopyOnWriteArrayList<>();
+    // Tracks accepted client channels so close() can sever them: closing only the listening
+    // ServerSocketChannel does not disconnect already-accepted SocketChannels (verified experimentally).
+    private final Set<SocketChannel> clients = ConcurrentHashMap.newKeySet();
     private volatile boolean closed;
 
     public static FakeHerdrServer start() throws IOException {
@@ -63,6 +67,7 @@ public final class FakeHerdrServer implements AutoCloseable {
         while (!closed) {
             try {
                 SocketChannel ch = server.accept();
+                clients.add(ch);
                 Thread.startVirtualThread(() -> serve(ch));
             } catch (IOException e) {
                 return; // closed
@@ -98,6 +103,8 @@ public final class FakeHerdrServer implements AutoCloseable {
             }
         } catch (IOException | UncheckedIOException ignored) {
             // client went away — fine for a test fixture
+        } finally {
+            clients.remove(ch);
         }
     }
 
@@ -105,6 +112,9 @@ public final class FakeHerdrServer implements AutoCloseable {
     public void close() throws IOException {
         closed = true;
         server.close();
+        for (SocketChannel ch : clients) {
+            try { ch.close(); } catch (IOException ignored) { }
+        }
         Files.deleteIfExists(socketPath);
     }
 }
