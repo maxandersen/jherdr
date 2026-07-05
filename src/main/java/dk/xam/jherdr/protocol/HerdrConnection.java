@@ -21,7 +21,10 @@ public final class HerdrConnection implements AutoCloseable {
     private volatile boolean closed;
 
     public static HerdrConnection open(Path socketPath) {
-        return new HerdrConnection(UnixSocketTransport.connect(socketPath), Duration.ofSeconds(30));
+        HerdrTransport transport = SocketLocator.WINDOWS
+                ? NamedPipeTransport.connect(socketPath)
+                : UnixSocketTransport.connect(socketPath);
+        return new HerdrConnection(transport, Duration.ofSeconds(30));
     }
 
     public HerdrConnection(HerdrTransport transport, Duration defaultTimeout) {

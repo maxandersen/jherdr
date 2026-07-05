@@ -128,7 +128,7 @@ fallback. The build fails on typos (unknown method or result type in the mapping
 
 ## Limitations
 
-- **Unix only** — Windows named pipes not implemented. `HerdrTransport` is the seam; a `NamedPipeTransport` would slot in.
+- **Windows support untested** — `NamedPipeTransport` and pipe path resolution are implemented but not yet verified on a real Windows herdr install.
 - **Facade coverage** — `workspace()`, `tab()`, `pane()`, `events()` have ergonomic wrappers. Everything else is callable via `api()` (typed) or `raw()` (any method).
 - **Socket resolution** — follows `HERDR_SOCKET_PATH` → `HERDR_SESSION` → platform default.
 - **No `HerdrModel`/runtime helpers** yet — agent activity, layout DSL, plugin tooling are on the roadmap.
