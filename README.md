@@ -12,28 +12,33 @@ Requires JDK 21+. Single runtime dependency: Jackson.
 
 ### JBang
 
+```sh
+jbang examples/info.java
+```
+
+Lists server info, workspaces, and tabs — works from any terminal:
+
 ```java
 ///usr/bin/env jbang "$0" "$@" ; exit $?
 //DEPS dk.xam:jherdr:0.1.0-SNAPSHOT
 
 import dk.xam.jherdr.*;
-import java.time.Duration;
+import dk.xam.jherdr.api.params.*;
 
-public class demo {
+public class info {
     public static void main(String... args) throws Exception {
         try (var herdr = Herdr.connect()) {
-            System.out.println("herdr " + herdr.serverVersion()
-                    + " (protocol " + herdr.serverProtocol() + ")");
-
-            // Send a command to the current pane and wait for output
-            var pane = herdr.currentPane();
-            pane.sendLine("echo hello from jherdr");
-            var match = pane.waitFor("hello from jherdr", Duration.ofSeconds(5));
-            System.out.println("matched: " + match.matchedLine());
+            System.out.println("herdr " + herdr.serverVersion());
+            var workspaces = herdr.api().workspace().list(new EmptyParams()).workspaces();
+            for (var ws : workspaces)
+                System.out.println("  " + ws.label() + " (" + ws.paneCount() + " panes)");
         }
     }
 }
 ```
+
+> **Note:** `herdr.currentPane()` only works from inside a herdr-managed pane.
+> From a regular terminal, use explicit pane ids via `herdr.api().pane().get(...)`.
 
 ### Workspace/tab/pane orchestration
 
