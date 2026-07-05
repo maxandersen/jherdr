@@ -58,7 +58,7 @@ public final class Herdr implements AutoCloseable {
      */
     public JsonNode raw(String method, JsonNode params) { return connection.call(method, params); }
 
-    // public Events events() { return new Events(this); }                    // Task 14
+    public Events events() { return new Events(this); }
     public WorkspaceRef workspace(String label) { return new WorkspaceRef(this, label); }
     public PaneRef currentPane() { return PaneRef.current(this); }
 
