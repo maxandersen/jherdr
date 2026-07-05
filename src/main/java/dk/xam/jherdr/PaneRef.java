@@ -13,7 +13,13 @@ public final class PaneRef {
     PaneRef(Herdr herdr, PaneId id) { this.herdr = herdr; this.id = id; }
 
     static PaneRef current(Herdr herdr) {
-        return new PaneRef(herdr, herdr.api().pane().current(new PaneCurrentParams(null)).pane().paneId());
+        try {
+            return new PaneRef(herdr, herdr.api().pane().current(new PaneCurrentParams(null)).pane().paneId());
+        } catch (dk.xam.jherdr.protocol.HerdrException e) {
+            throw new dk.xam.jherdr.protocol.HerdrProtocolException(
+                    "pane.current failed — is this running inside a herdr pane? "
+                    + "(use herdr.api().pane().get(paneId) with an explicit pane id instead)", e);
+        }
     }
 
     public PaneId id() { return id; }

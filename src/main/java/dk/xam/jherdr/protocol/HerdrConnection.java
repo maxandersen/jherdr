@@ -19,6 +19,7 @@ public final class HerdrConnection implements AutoCloseable {
     private final AtomicLong ids = new AtomicLong();
     private final Duration defaultTimeout;
     private volatile boolean closed;
+    private volatile HerdrException closeCause;
 
     public static HerdrConnection open(Path socketPath) {
         HerdrTransport transport = SocketLocator.WINDOWS
@@ -75,14 +76,14 @@ public final class HerdrConnection implements AutoCloseable {
     }
 
     private Envelope.Incoming sendAndAwait(String id, String method, JsonNode params, Duration timeout) {
-        if (closed) throw new HerdrTransportException("connection closed");
+        if (closed) throw closedFor(method);
         var future = new CompletableFuture<Envelope.Incoming>();
         pending.put(id, future);
         // Re-check after publishing the future: close() may have drained pending
         // between the early check and the put, which would strand this future.
         if (closed) {
             pending.remove(id);
-            throw new HerdrTransportException("connection closed");
+            throw closedFor(method);
         }
         try {
             transport.writeLine(Envelope.encodeRequest(id, method, params));
@@ -125,7 +126,15 @@ public final class HerdrConnection implements AutoCloseable {
         }
     }
 
+    private HerdrTransportException closedFor(String method) {
+        var cause = closeCause;
+        return cause != null
+                ? new HerdrTransportException(method + ": connection closed (" + cause.getMessage() + ")", cause)
+                : new HerdrTransportException(method + ": connection closed");
+    }
+
     private void failAll(HerdrException cause) {
+        closeCause = cause;
         closed = true;
         pending.values().forEach(f -> f.completeExceptionally(cause));
         pending.clear();
